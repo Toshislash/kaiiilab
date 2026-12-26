@@ -15,6 +15,7 @@ const liveClients = new Set();
 let changeStream;
 const pending = new Map();
 const letterDrafts = new Map();
+const photoAlbums = new Map();
 
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: 0, etag: true }));
@@ -97,7 +98,8 @@ function startBot() {
     if (!adminOnly(message)) return;
     send(message.chat.id, `♡ GALLERY STUDIO COMMANDS
 
-/newphoto — upload a photo
+/newphoto — upload one photo
+/newphotos — upload a photo album with one shared title and description
 /newanimation — upload an HTML animation
 /list — browse gallery items and tap Delete
 /newletter — write a letter
@@ -122,6 +124,12 @@ Our Christmas memory | A little moment I want you to remember.`);
     send(message.chat.id, 'PHOTO UPLOAD ♡\n\nNow send me the photo. Add a caption like this:\nTitle | Description\n\nExample:\nA sunny afternoon | One of my favorite little moments.\n\nSend /cancel if you change your mind.');
   });
 
+  bot.onText(/^\/newphotos(?:@\w+)?$/, message => {
+    if (!adminOnly(message)) return;
+    pending.set(String(message.from.id), 'bulk_image');
+    send(message.chat.id, 'BULK PHOTO UPLOAD ♡\n\nSend your photos together as one Telegram album (up to 10 photos). Add this caption to the first photo:\nTitle | Description\n\nEvery photo in that album will use the same title and description.\n\nExample:\nLittle things I wanted to keep | A few photos I wanted to share with you.\n\nSend /cancel if you change your mind.');
+  });
+
   bot.onText(/^\/newanimation(?:@\w+)?$/, message => {
     if (!adminOnly(message)) return;
     pending.set(String(message.from.id), 'animation');
@@ -131,6 +139,9 @@ Our Christmas memory | A little moment I want you to remember.`);
   bot.onText(/^\/cancel(?:@\w+)?$/, message => {
     if (!adminOnly(message)) return;
     pending.delete(String(message.from.id));
+    for (const [key, album] of photoAlbums) {
+      if (String(album.userId) === String(message.from.id)) { clearTimeout(album.timer); photoAlbums.delete(key); }
+    }
     send(message.chat.id, 'Upload cancelled. Nothing was added.');
   });
 
@@ -269,17 +280,54 @@ Our Christmas memory | A little moment I want you to remember.`);
     } catch { send(message.chat.id, 'Delete failed. Please try again.'); }
   });
 
+  async function savePhotoAlbum(chatId, userId, messages) {
+    const ordered = messages.sort((a, b) => a.message_id - b.message_id);
+    const captionMessage = ordered.find(item => item.caption) || ordered[0];
+    const details = parseCaption(captionMessage.caption, 'A little memory');
+    let saved = 0;
+    const failures = [];
+    for (const message of ordered) {
+      try {
+        const photo = message.photo[message.photo.length - 1];
+        const buffer = await downloadTelegramFile(photo.file_id);
+        await addEntry(buffer, `photo-${Date.now()}-${message.message_id}.jpg`, 'image/jpeg', 'image', details.title, details.description, userId);
+        saved++;
+      } catch (error) {
+        failures.push(error.message || `Photo ${message.message_id} failed`);
+      }
+    }
+    pending.delete(String(userId));
+    const failureText = failures.length ? `\n\n${failures.length} photo(s) could not be uploaded:\n${failures.slice(0, 3).join('\n')}` : '';
+    send(chatId, `BULK PHOTO UPLOAD COMPLETE ♡\n\n${saved} of ${ordered.length} photo(s) saved\nTitle: ${details.title}\nDescription: ${details.description || 'No description added.'}\n\nAll saved photos now use the same title and description.${failureText}`);
+  }
+
   bot.on('photo', async message => {
     if (!isAdmin(message.from.id)) return;
-    const mode = pending.get(String(message.from.id));
-    if (mode && mode !== 'image') return send(message.chat.id, 'You started an animation upload. Please send an .html document or use /cancel.');
+    const userId = String(message.from.id);
+    const mode = pending.get(userId);
+    if (mode && mode !== 'image' && mode !== 'bulk_image') return send(message.chat.id, 'You started another upload. Finish it first or use /cancel.');
+    if (mode === 'bulk_image' && message.media_group_id) {
+      const key = `${message.chat.id}:${message.media_group_id}`;
+      let album = photoAlbums.get(key);
+      if (!album) {
+        album = { messages: [], timer: null, chatId: message.chat.id, userId: message.from.id };
+        photoAlbums.set(key, album);
+      }
+      album.messages.push(message);
+      if (album.timer) clearTimeout(album.timer);
+      album.timer = setTimeout(async () => {
+        photoAlbums.delete(key);
+        await savePhotoAlbum(album.chatId, album.userId, album.messages);
+      }, 1400);
+      return;
+    }
     try {
       const photo = message.photo[message.photo.length - 1];
       const buffer = await downloadTelegramFile(photo.file_id);
       const details = parseCaption(message.caption, 'A little memory');
       const id = await addEntry(buffer, `photo-${Date.now()}.jpg`, 'image/jpeg', 'image', details.title, details.description, message.from.id);
-      pending.delete(String(message.from.id));
-      send(message.chat.id, `PHOTO SAVED ♡\n\n${details.title}\n${details.description || 'No description added.'}\n\nGallery ID: ${id}\nYour photo is now in the photo gallery.`);
+      pending.delete(userId);
+      send(message.chat.id, `${mode === 'bulk_image' ? 'PHOTO' : 'PHOTO'} SAVED ♡\n\n${details.title}\n${details.description || 'No description added.'}\n\nGallery ID: ${id}\nYour photo is now in the photo gallery.`);
     } catch (error) {
       send(message.chat.id, error.message || 'Photo upload failed. Please try again.');
     }

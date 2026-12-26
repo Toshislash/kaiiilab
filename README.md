@@ -14,7 +14,8 @@ A responsive romantic gallery with separate photo and HTML-animation sections, M
 
 Send `/start` to your bot, then use `/help` for the command guide.
 
-- `/newphoto` starts a guided photo upload.
+- `/newphoto` starts a guided single-photo upload.
+- `/newphotos` starts a bulk photo upload. Send up to 10 photos together as one Telegram album and add `Title | Description` as the caption on the first photo; every photo in the album receives the same title and description.
 - `/newanimation` starts a guided HTML upload.
 - `/list` displays saved gallery entries and IDs.
 - `/delete ID` deletes an entry by its ID.
