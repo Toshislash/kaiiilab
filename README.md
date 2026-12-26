@@ -1,32 +1,29 @@
 # For You, With Love
 
-A private romantic gallery built with Node.js, Express, MongoDB GridFS, and a Telegram admin bot.
+A responsive romantic gallery with separate photo and HTML-animation sections, MongoDB GridFS storage, and a Telegram admin bot.
 
 ## Setup
 
 1. Install Node.js 18 or newer.
-2. Open `config.js` and fill in your new MongoDB connection string, Telegram bot token, and your Telegram numeric user ID.
+2. Open `config.js` and enter your rotated MongoDB connection string, Telegram bot token, and numeric Telegram user ID.
 3. Run `npm install`.
 4. Run `npm start`.
 5. Open `http://localhost:3000`.
 
-## Telegram admin bot
+## Telegram bot
 
-Create a bot with BotFather and put its token in `config.js`. Get your numeric Telegram user ID from a trusted user-ID bot and put it in `adminTelegramIds`.
+Send `/start` to your bot, then use `/help` for the command guide.
 
-Start the bot by sending `/start`.
+- `/newphoto` starts a guided photo upload.
+- `/newanimation` starts a guided HTML upload.
+- `/list` displays saved gallery entries and IDs.
+- `/delete ID` deletes an entry by its ID.
+- `/cancel` cancels the current upload flow.
 
-- Send an `.html` document to publish an animation. Add a caption if you want a description.
-- Send a photo with a caption to publish an image and its description.
-- Send `/list` to see gallery entries and their IDs.
-- Send `/delete ID` to remove an entry.
+You can also send a photo directly with a caption or an `.html` document with a caption. Use `Title | Description` in the first caption line. The bot only accepts uploads and management commands from IDs listed in `adminTelegramIds`.
 
-Only Telegram IDs listed in `adminTelegramIds` can upload or delete gallery content.
+Uploaded photos are shown in the Photo Memories section. HTML files are shown separately in the Animations section and open in their own viewer. Files and gallery metadata are stored in MongoDB GridFS and the `gallery` collection.
 
-## Storage
+## Security
 
-Gallery metadata and uploaded file contents are stored in MongoDB. Files use GridFS, so uploads are not dependent on a local uploads folder. Keep your MongoDB credentials private and use a persistent host for the running Node.js app.
-
-## Important
-
-The MongoDB URI previously pasted into chat should be considered exposed. Reset that database user's password in MongoDB Atlas, then put the replacement URI in `config.js`. Do not commit `config.js` to a public GitHub repository.
+Keep `config.js` private and never commit it to a public repository. Rotate any database password or bot token that has been exposed. Use a strong MongoDB database user with access only to the intended database. The HTML animation viewer is sandboxed in the browser, but only upload HTML files you trust.
