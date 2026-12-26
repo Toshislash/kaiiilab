@@ -12,6 +12,12 @@
 @media(prefers-reduced-motion:reduce){.orb{animation:none}}
 
 .save-card{position:absolute;right:12px;top:12px;z-index:2;width:38px;height:38px;border:1px solid #ffffff55;border-radius:50%;background:#101010c9;color:#fff;font-size:21px;cursor:pointer;backdrop-filter:blur(10px)}.save-card.saved{color:#ff9fbd;border-color:#ff9fbd88}.animation-preview{width:100%;height:100%;border:0;pointer-events:none;background:#1c1420}.to-top{position:fixed;right:18px;bottom:18px;z-index:8;width:44px;height:44px;border-radius:50%;border:1px solid #f0f0f066;background:#251626;color:#fff;font-size:20px;opacity:0;pointer-events:none;transform:translateY(8px);transition:.25s}.to-top.visible{opacity:1;pointer-events:auto;transform:translateY(0)}body.soft-theme{--cream:#311e2b;--muted:#715b69;color:#311e2b;background:linear-gradient(145deg,#fff5f1,#f8e7ed 70%)}body.soft-theme .topbar,body.soft-theme .card,body.soft-theme .letter-card,body.soft-theme .letter,body.soft-theme .closing-note{background:#ffffffa8;color:#382333;border-color:#8c536322}body.soft-theme .brand,body.soft-theme .navlinks a,body.soft-theme .hero p,body.soft-theme .info p,body.soft-theme .letter-card p,body.soft-theme .letter p,body.soft-theme .closing-note p{color:#604b5b}body.soft-theme .hero h1,body.soft-theme .section-head h2,body.soft-theme .letter h2,body.soft-theme .closing-note h2{color:#382333}body.soft-theme .nav-cta,body.soft-theme .icon-btn,body.soft-theme .surprise-btn,body.soft-theme .filter-pill,body.soft-theme .back-top{color:#452c3d;background:#ffffffb8;border-color:#8c536344}body.soft-theme .footer{color:#715b69}
+
+/* Show every photo edge instead of cropping with cover */
+.photo-belt-group .thumb{background:#050505;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.photo-belt-group .thumb img{width:100%;height:100%;object-fit:contain;object-position:center center;transform:none!important}
+.photo-belt-group .card:hover .thumb img{transform:none!important}
+@media(max-width:600px){.photo-belt-group .thumb{height:clamp(260px,82vw,440px)}.photo-belt-group .thumb img{object-fit:contain}}
 </style>
 <style>
 :root{color-scheme:dark;--bg:#080808;--muted:#bdbdbd;--rose:#f0f0f0;--cream:#fff;--line:#ffffff20}
