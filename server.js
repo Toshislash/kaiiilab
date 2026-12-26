@@ -11,11 +11,30 @@ const client = new MongoClient(config.mongoUri);
 let db;
 let bucket;
 let bot;
+const liveClients = new Set();
+let changeStream;
 const pending = new Map();
 const letterDrafts = new Map();
 
 app.use(express.json({ limit: '2mb' }));
-app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: '1h' }));
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: 0, etag: true }));
+
+function publishUpdate(payload = { changed: true }) {
+  const packet = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const response of liveClients) {
+    try { response.write(packet); } catch { liveClients.delete(response); }
+  }
+}
+
+app.get('/api/events', (req, res) => {
+  res.status(200);
+  res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.flushHeaders?.();
+  res.write(`data: ${JSON.stringify({ connected: true })}\n\n`);
+  liveClients.add(res);
+  const heartbeat = setInterval(() => { if (!res.writableEnded) res.write(': keep-alive\n\n'); }, 20000);
+  req.on('close', () => { clearInterval(heartbeat); liveClients.delete(res); });
+});
 
 app.get('/api/health', (req, res) => res.json({ ok: Boolean(db && bucket), database: Boolean(db), storage: Boolean(bucket) }));
 
@@ -46,6 +65,7 @@ async function addEntry(buffer, filename, contentType, type, title, description,
   if (buffer.length > config.maxFileSize) throw new Error(`File exceeds the ${Math.round(config.maxFileSize / 1024 / 1024)} MB limit.`);
   const fileId = await saveBuffer(buffer, filename, contentType, { type, title, description, uploadedBy: String(userId) });
   const result = await db.collection('gallery').insertOne({ fileId, title, description, type, contentType, filename, createdAt: new Date(), uploadedBy: String(userId) });
+  publishUpdate({ collection: 'gallery', action: 'insert' });
   return String(result.insertedId);
 }
 
@@ -128,6 +148,7 @@ Our Christmas memory | A little moment I want you to remember.`);
     if (draft.body.trim().length < 2) return send(message.chat.id, 'Your letter is still empty. Send some words before saving.');
     try {
       const result = await db.collection('letters').insertOne({ title: draft.title, body: draft.body, signature: 'with love, always ♡', dateLabel: new Date().toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }), createdAt: new Date(), createdBy: user });
+      publishUpdate({ collection: 'letters', action: 'insert' });
       pending.delete(user); letterDrafts.delete(user);
       send(message.chat.id, `YOUR LETTER IS SAVED ♡\n\n${draft.title}\n\nIt is now on the Letters for You section of your website.\nLetter ID: ${result.insertedId}\n\nWrite another anytime with /newletter.`);
     } catch { send(message.chat.id, 'I could not save your letter. Please try /saveletter again.'); }
@@ -190,6 +211,7 @@ Our Christmas memory | A little moment I want you to remember.`);
           return bot.editMessageText('This item was already deleted.', { chat_id: query.message.chat.id, message_id: query.message.message_id });
         }
         await db.collection(collection).deleteOne({ _id: item._id });
+        publishUpdate({ collection, action: 'delete' });
         if (!isLetter && item.fileId) await bucket.delete(item.fileId).catch(() => {});
         await bot.answerCallbackQuery(query.id, { text: 'Deleted successfully.' });
         return bot.editMessageText(`Deleted: ${item.title} ♡`, { chat_id: query.message.chat.id, message_id: query.message.message_id });
@@ -241,6 +263,7 @@ Our Christmas memory | A little moment I want you to remember.`);
       const item = await db.collection('gallery').findOne({ _id: new ObjectId(match[1]) });
       if (!item) return send(message.chat.id, 'Item not found. Use /list to see your saved items.');
       await db.collection('gallery').deleteOne({ _id: item._id });
+      publishUpdate({ collection: 'gallery', action: 'delete' });
       await bucket.delete(item.fileId).catch(() => {});
       send(message.chat.id, `Deleted “${item.title}”.`);
     } catch { send(message.chat.id, 'Delete failed. Please try again.'); }
@@ -329,6 +352,13 @@ async function main() {
   await client.connect();
   db = client.db(config.databaseName);
   bucket = new GridFSBucket(db, { bucketName: 'galleryFiles' });
+  try {
+    changeStream = db.watch([{ $match: { operationType: { $in: ['insert', 'update', 'replace', 'delete'] } } }]);
+    changeStream.on('change', change => publishUpdate({ collection: change.ns?.coll || 'content', action: change.operationType }));
+    changeStream.on('error', error => console.error('Live database updates unavailable; browser polling remains enabled:', error.message));
+  } catch (error) {
+    console.error('Could not start database live updates; browser polling remains enabled:', error.message);
+  }
   await db.collection('gallery').createIndex({ createdAt: -1 });
   await db.collection('letters').createIndex({ createdAt: -1 });
   const oldWisteria = await db.collection('gallery').findOne({ filename: 'wisteria.html' });
