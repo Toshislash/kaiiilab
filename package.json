@@ -1,0 +1,14 @@
+{
+  "name": "for-you-with-love-gallery",
+  "version": "2.0.0",
+  "private": true,
+  "description": "A private romantic gallery powered by MongoDB and a Telegram admin bot",
+  "main": "server.js",
+  "scripts": {"start": "node server.js"},
+  "engines": {"node": ">=18"},
+  "dependencies": {
+    "express": "^4.21.2",
+    "mongodb": "^6.12.0",
+    "node-telegram-bot-api": "^0.66.0"
+  }
+}
