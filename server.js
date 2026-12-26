@@ -15,9 +15,12 @@ const pending = new Map();
 const letterDrafts = new Map();
 
 app.use(express.json({ limit: '2mb' }));
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'], maxAge: '1h' }));
+
+app.get('/api/health', (req, res) => res.json({ ok: Boolean(db && bucket), database: Boolean(db), storage: Boolean(bucket) }));
 
 const isAdmin = id => (config.adminTelegramIds || []).map(String).includes(String(id));
+const asObjectId = value => value instanceof ObjectId ? value : ObjectId.isValid(value) ? new ObjectId(value) : null;
 const cleanText = (value, max = 180) => String(value || '').trim().slice(0, max);
 const parseCaption = (caption, fallback) => {
   const lines = String(caption || '').split('\n');
@@ -299,18 +302,26 @@ app.get('/media/:id', async (req, res) => {
   if (!ObjectId.isValid(req.params.id)) return res.sendStatus(404);
   const item = await db.collection('gallery').findOne({ _id: new ObjectId(req.params.id), type: 'image' });
   if (!item) return res.sendStatus(404);
+  const fileId = asObjectId(item.fileId);
+  if (!fileId) return res.sendStatus(404);
   res.set('Content-Type', item.contentType || 'image/jpeg');
   res.set('Cache-Control', 'public, max-age=86400');
-  bucket.openDownloadStream(item.fileId).on('error', () => { if (!res.headersSent) res.sendStatus(404); }).pipe(res);
+  const stream = bucket.openDownloadStream(fileId);
+  stream.on('error', () => { if (!res.headersSent) res.sendStatus(404); else res.destroy(); });
+  stream.pipe(res);
 });
 
 app.get('/watch/:id', async (req, res) => {
   if (!ObjectId.isValid(req.params.id)) return res.sendStatus(404);
   const item = await db.collection('gallery').findOne({ _id: new ObjectId(req.params.id), type: 'animation' });
   if (!item) return res.sendStatus(404);
+  const fileId = asObjectId(item.fileId);
+  if (!fileId) return res.sendStatus(404);
   res.type('html');
   res.set('X-Content-Type-Options', 'nosniff');
-  bucket.openDownloadStream(item.fileId).on('error', () => { if (!res.headersSent) res.sendStatus(404); }).pipe(res);
+  const stream = bucket.openDownloadStream(fileId);
+  stream.on('error', () => { if (!res.headersSent) res.sendStatus(404); else res.destroy(); });
+  stream.pipe(res);
 });
 
 async function main() {
