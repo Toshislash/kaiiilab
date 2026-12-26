@@ -10,6 +10,8 @@
 @media(max-width:700px){.topbar{width:calc(100% - 28px);height:65px}.navlinks{gap:13px}.navlinks a{font-size:10px}.nav-cta{display:none}.hero{min-height:390px}.welcome-strip{padding:18px;align-items:flex-start}.welcome-strip strong{font-size:20px}.surprise-btn{padding:11px 13px}.tool-row{margin-bottom:20px}.filter-pills{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px}.filter-pill{white-space:nowrap}.closing-note{margin-bottom:45px;padding:42px 18px}}
 @media(max-width:430px){.topbar{width:calc(100% - 22px)}.brand{font-size:12px}.navlinks{gap:9px}.navlinks a{font-size:9px}.icon-btn{width:34px;height:34px}.welcome-strip{gap:10px}.welcome-strip strong{font-size:18px}.strip-copy{font-size:10px}.surprise-btn{font-size:10px;padding:10px}.to-top{right:13px;bottom:13px}}
 @media(prefers-reduced-motion:reduce){.orb{animation:none}}
+
+.save-card{position:absolute;right:12px;top:12px;z-index:2;width:38px;height:38px;border:1px solid #ffffff55;border-radius:50%;background:#160e19c9;color:#fff;font-size:21px;cursor:pointer;backdrop-filter:blur(10px)}.save-card.saved{color:#ff9fbd;border-color:#ff9fbd88}.animation-preview{width:100%;height:100%;border:0;pointer-events:none;background:#1c1420}.to-top{position:fixed;right:18px;bottom:18px;z-index:8;width:44px;height:44px;border-radius:50%;border:1px solid #f2a9bd66;background:#251626;color:#fff;font-size:20px;opacity:0;pointer-events:none;transform:translateY(8px);transition:.25s}.to-top.visible{opacity:1;pointer-events:auto;transform:translateY(0)}body.soft-theme{--cream:#311e2b;--muted:#715b69;color:#311e2b;background:linear-gradient(145deg,#fff5f1,#f8e7ed 70%)}body.soft-theme .topbar,body.soft-theme .card,body.soft-theme .letter-card,body.soft-theme .letter,body.soft-theme .closing-note{background:#ffffffa8;color:#382333;border-color:#8c536322}body.soft-theme .brand,body.soft-theme .navlinks a,body.soft-theme .hero p,body.soft-theme .info p,body.soft-theme .letter-card p,body.soft-theme .letter p,body.soft-theme .closing-note p{color:#604b5b}body.soft-theme .hero h1,body.soft-theme .section-head h2,body.soft-theme .letter h2,body.soft-theme .closing-note h2{color:#382333}body.soft-theme .nav-cta,body.soft-theme .icon-btn,body.soft-theme .surprise-btn,body.soft-theme .filter-pill,body.soft-theme .back-top{color:#452c3d;background:#ffffffb8;border-color:#8c536344}body.soft-theme .footer{color:#715b69}
 </style></head>
 <body id="top"><div class="ambient"><div class="orb one"></div><div class="orb two"></div></div><nav class="topbar"><a class="brand" href="#top"><span class="brand-mark">♡</span><span>for you <i>with love</i></span></a><div class="navlinks"><a href="#photos">Memories</a><a href="#animations">Surprises</a><a href="#letters">Letters</a></div><div class="nav-actions"><button class="icon-btn" id="themeToggle" aria-label="Change appearance" title="Change appearance">☼</button><a class="nav-cta" href="#letters">A little love <span>↗</span></a></div></nav>
 <header class="hero"><div class="sparkles" aria-hidden="true"><i class="sparkle" style="left:12%;top:25%;animation-delay:.2s">✧</i><i class="sparkle" style="left:83%;top:30%;animation-delay:1.5s">♡</i><i class="sparkle" style="left:24%;top:78%;animation-delay:2.4s">✦</i><i class="sparkle" style="left:75%;top:76%;animation-delay:3s">✧</i></div><div class="hero-inner"><div class="eyebrow">a little corner of the world</div><h1>For You, <em>With Love.</em></h1><p>Little moments, gentle reminders, and things I wanted to share with you. I hope this brings a smile to your face, today and always.</p><div class="heart">♡</div><div class="hero-note">a small place for all the little things</div></div></header>
@@ -19,18 +21,91 @@
 <section class="closing-note wrap"><div class="closing-flower">✿</div><div class="eyebrow">before you go</div><h2>May today be gentle with you.</h2><p>And if it isn't, I hope you remember that better moments are still finding their way to you.</p><button id="backToTop" class="back-top">Back to the beginning ↑</button></section><footer class="footer">made with care, just for you <span>♡</span><div class="footer-sub">a little corner of the world, whenever you need it</div></footer><button id="toTop" class="to-top" aria-label="Back to top">↑</button>
 <div class="modal" id="letterModal" role="dialog" aria-modal="true" aria-label="A letter for you"><article class="letter-reader"><button class="close" id="letterClose" aria-label="Close letter">×</button><div class="eyebrow" id="letterDate"></div><h2 id="letterTitle"></h2><div class="letter-body" id="letterBody"></div><div class="letter-sign" id="letterSign">with love, always ♡</div></article></div><div class="modal" id="modal" role="dialog" aria-modal="true" aria-label="Gallery viewer"><div class="viewer"><button class="close" id="close" aria-label="Close viewer">×</button><div class="viewer-stage" id="viewerStage"></div><div class="viewer-copy" id="viewerCopy"></div></div></div>
 <script>
-const photoGrid=document.getElementById('photoGrid'),animationGrid=document.getElementById('animationGrid'),modal=document.getElementById('modal'),stage=document.getElementById('viewerStage'),copy=document.getElementById('viewerCopy'),letterModal=document.getElementById('letterModal'),lettersGrid=document.getElementById('lettersGrid');
-const safeText=(value,fallback='')=>String(value||fallback);let allGalleryItems=[],allLetters=[],activeFilter='all';
-const favoriteKey='foryou-favorites-v1';
-function getFavorites(){try{return JSON.parse(localStorage.getItem(favoriteKey)||'[]')}catch{return []}}
-function toggleFavorite(id){const list=getFavorites(),next=list.includes(String(id))?list.filter(x=>x!==String(id)):[...list,String(id)];localStorage.setItem(favoriteKey,JSON.stringify(next));return next.includes(String(id))}
-function makeCard(item){const card=document.createElement('article');card.className='card';const thumb=document.createElement('div');thumb.className='thumb';const chip=document.createElement('span');chip.className='photo-chip';chip.textContent=item.type==='image'?'photo memory':'html experience';thumb.appendChild(chip);const save=document.createElement('button');save.className='save-card'+(getFavorites().includes(String(item._id))?' saved':'');save.type='button';save.textContent=getFavorites().includes(String(item._id))?'♥':'♡';save.setAttribute('aria-label','Save favourite');save.addEventListener('click',event=>{event.stopPropagation();const saved=toggleFavorite(item._id);save.classList.toggle('saved',saved);save.textContent=saved?'♥':'♡';});thumb.appendChild(save);if(item.type==='image'){const img=document.createElement('img');img.src=item.url;img.alt=safeText(item.title,'A little memory');img.loading='lazy';img.decoding='async';thumb.appendChild(img)}else{const art=document.createElement('div');art.className='animation-art';const symbol=document.createElement('span');symbol.textContent='✧';const label=document.createElement('small');label.textContent='a little world of its own';art.append(symbol,label);thumb.appendChild(art)}const info=document.createElement('div');info.className='info';const type=document.createElement('div');type.className='type';type.textContent=item.type==='image'?'a little memory':'a little surprise';const title=document.createElement('h3');title.textContent=safeText(item.title,'For you');const desc=document.createElement('p');desc.textContent=safeText(item.description,'A little something to make you smile.');info.append(type,title,desc);card.append(thumb,info);card.addEventListener('click',()=>openItem(item));return card}
-function fillGrid(grid,items,message){grid.replaceChildren();if(!items.length){const empty=document.createElement('div');empty.className='empty';empty.textContent=message;grid.appendChild(empty);return}items.forEach(item=>grid.appendChild(makeCard(item)))}
-function openLetter(letter){document.getElementById('letterDate').textContent=letter.dateLabel||'A LITTLE LETTER';document.getElementById('letterTitle').textContent=letter.title;document.getElementById('letterBody').textContent=letter.body;document.getElementById('letterSign').textContent=letter.signature||'with love, always ♡';letterModal.classList.add('open');document.body.style.overflow='hidden'}
-function fillLetters(items){lettersGrid.replaceChildren();if(!items.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='Your first letter is waiting to be written. ♡';lettersGrid.appendChild(empty);return}items.forEach(letter=>{const card=document.createElement('article');card.className='letter-card';const date=document.createElement('div');date.className='letter-date';date.textContent=letter.dateLabel||'A LETTER FOR YOU';const title=document.createElement('h3');title.textContent=letter.title;const excerpt=document.createElement('p');excerpt.textContent=letter.body;card.append(date,title,excerpt);card.addEventListener('click',()=>openLetter(letter));lettersGrid.appendChild(card)})}
-function closeLetter(){letterModal.classList.remove('open');document.body.style.overflow=''}
-function openItem(item){stage.replaceChildren();if(item.type==='image'){const img=document.createElement('img');img.src=item.url;img.alt=safeText(item.title,'A memory');stage.appendChild(img)}else{const frame=document.createElement('iframe');frame.src=`/watch/${encodeURIComponent(item._id)}`;frame.title=safeText(item.title,'A little surprise');frame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-popups');frame.allow='autoplay; fullscreen';stage.appendChild(frame)}const title=document.createElement('strong');title.textContent=safeText(item.title,'For you');const description=document.createElement('span');description.textContent=safeText(item.description,'');copy.replaceChildren(title,description);modal.classList.add('open');document.body.style.overflow='hidden'}
-function closeViewer(){modal.classList.remove('open');stage.replaceChildren();document.body.style.overflow=''}
-async function load(){try{const response=await fetch('/api/gallery');if(!response.ok)throw new Error();allGalleryItems=await response.json();const photos=allGalleryItems.filter(item=>item.type==='image'),animations=allGalleryItems.filter(item=>item.type==='animation');document.getElementById('photoCount').textContent=`${photos.length} ${photos.length===1?'memory':'memories'}`;document.getElementById('animationCount').textContent=`${animations.length} ${animations.length===1?'surprise':'surprises'}`;const letterResponse=await fetch('/api/letters');allLetters=letterResponse.ok?await letterResponse.json():[];document.getElementById('letterCount').textContent=`${allLetters.length} ${allLetters.length===1?'letter':'letters'} for you`;applyFilters()}catch{fillGrid(photoGrid,[],'The gallery is taking a little rest. Refresh in a moment. ♡');fillGrid(animationGrid,[],'The surprises will be back soon. ✧');document.getElementById('photoCount').textContent='';document.getElementById('animationCount').textContent=''}}
-document.getElementById('letterClose').addEventListener('click',closeLetter);letterModal.addEventListener('click',event=>{if(event.target===letterModal)closeLetter()});document.getElementById('close').addEventListener('click',closeViewer);modal.addEventListener('click',event=>{if(event.target===modal)closeViewer()});document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeViewer();closeLetter()}});load();
+const photoGrid=document.getElementById('photoGrid');
+const animationGrid=document.getElementById('animationGrid');
+const lettersGrid=document.getElementById('lettersGrid');
+const modal=document.getElementById('modal');
+const stage=document.getElementById('viewerStage');
+const copy=document.getElementById('viewerCopy');
+const letterModal=document.getElementById('letterModal');
+const favoriteKey='foryou-favorites-v2';
+let allGalleryItems=[];
+let allLetters=[];
+let activeFilter='all';
+let searchTerm='';
+const safeText=(value,fallback='')=>String(value??fallback);
+function getFavorites(){try{const value=JSON.parse(localStorage.getItem(favoriteKey)||'[]');return Array.isArray(value)?value.map(String):[]}catch{return []}}
+function toggleFavorite(id){const key=String(id),items=getFavorites(),next=items.includes(key)?items.filter(x=>x!==key):[...items,key];try{localStorage.setItem(favoriteKey,JSON.stringify(next))}catch{}return next.includes(key)}
+function showEmpty(target,message){const node=document.createElement('div');node.className='empty';node.textContent=message;target.replaceChildren(node)}
+function makeCard(item){
+ const card=document.createElement('article');card.className='card';
+ const thumb=document.createElement('div');thumb.className='thumb';
+ const chip=document.createElement('span');chip.className='photo-chip';chip.textContent=item.type==='image'?'photo memory':'html experience';thumb.appendChild(chip);
+ const save=document.createElement('button');save.className='save-card';save.type='button';save.textContent=getFavorites().includes(String(item._id))?'♥':'♡';save.classList.toggle('saved',getFavorites().includes(String(item._id)));save.setAttribute('aria-label','Toggle favourite');
+ save.addEventListener('click',event=>{event.stopPropagation();const saved=toggleFavorite(item._id);save.classList.toggle('saved',saved);save.textContent=saved?'♥':'♡';});thumb.appendChild(save);
+ if(item.type==='image'){
+  const img=document.createElement('img');img.src=item.url;img.alt=safeText(item.title,'A little memory');img.loading='lazy';img.decoding='async';img.onerror=()=>{img.remove();const fallback=document.createElement('div');fallback.className='animation-art';fallback.innerHTML='<span>♡</span><small>photo unavailable</small>';thumb.appendChild(fallback)};thumb.appendChild(img);
+ }else{
+  const frame=document.createElement('iframe');frame.className='animation-preview';frame.src=item.url;frame.title=safeText(item.title,'Animation preview');frame.loading='lazy';frame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-popups allow-modals');frame.tabIndex=-1;frame.setAttribute('aria-hidden','true');thumb.appendChild(frame);
+ }
+ const info=document.createElement('div');info.className='info';const type=document.createElement('div');type.className='type';type.textContent=item.type==='image'?'a little memory':'a little surprise';const title=document.createElement('h3');title.textContent=safeText(item.title,'For you');const desc=document.createElement('p');desc.textContent=safeText(item.description,'A little something to make you smile.');info.append(type,title,desc);card.append(thumb,info);card.addEventListener('click',()=>openItem(item));return card;
+}
+function fillGrid(target,items,message){target.replaceChildren();if(!items.length)return showEmpty(target,message);items.forEach(item=>target.appendChild(makeCard(item)))}
+function openLetter(letter){document.getElementById('letterDate').textContent=safeText(letter.dateLabel,'A LITTLE LETTER');document.getElementById('letterTitle').textContent=safeText(letter.title,'A letter for you');document.getElementById('letterBody').textContent=safeText(letter.body,'');document.getElementById('letterSign').textContent=safeText(letter.signature,'with love, always ♡');letterModal.classList.add('open');document.body.style.overflow='hidden'}
+function fillLetters(items){lettersGrid.replaceChildren();if(!items.length)return showEmpty(lettersGrid,'Your first letter is waiting to be written. ♡');items.forEach(letter=>{const card=document.createElement('article');card.className='letter-card';card.tabIndex=0;const date=document.createElement('div');date.className='letter-date';date.textContent=safeText(letter.dateLabel,'A LETTER FOR YOU');const title=document.createElement('h3');title.textContent=safeText(letter.title,'A little note');const excerpt=document.createElement('p');excerpt.textContent=safeText(letter.body,'');card.append(date,title,excerpt);card.addEventListener('click',()=>openLetter(letter));card.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openLetter(letter)}});lettersGrid.appendChild(card)})}
+function closeLetter(){letterModal.classList.remove('open');if(!modal.classList.contains('open'))document.body.style.overflow=''}
+function openItem(item){stage.replaceChildren();if(item.type==='image'){const img=document.createElement('img');img.src=item.url;img.alt=safeText(item.title,'A memory');img.onerror=()=>{const note=document.createElement('div');note.className='empty';note.textContent='This photo could not be loaded. Please try refreshing.';stage.replaceChildren(note)};stage.appendChild(img)}else{const frame=document.createElement('iframe');frame.src=item.url;frame.title=safeText(item.title,'A little surprise');frame.setAttribute('sandbox','allow-scripts allow-forms allow-pointer-lock allow-popups allow-modals');frame.allow='autoplay; fullscreen';stage.appendChild(frame)}const title=document.createElement('strong');title.textContent=safeText(item.title,'For you');const description=document.createElement('span');description.textContent=safeText(item.description,'');copy.replaceChildren(title,description);modal.classList.add('open');document.body.style.overflow='hidden'}
+function closeViewer(){modal.classList.remove('open');stage.replaceChildren();if(!letterModal.classList.contains('open'))document.body.style.overflow=''}
+function searchable(item){return `${item.title||''} ${item.description||''}`.toLowerCase().includes(searchTerm)}
+function applyFilters(){
+ const favorites=getFavorites();
+ const photos=allGalleryItems.filter(item=>item.type==='image'&&searchable(item));
+ const animations=allGalleryItems.filter(item=>item.type==='animation'&&searchable(item));
+ const letters=allLetters.filter(item=>`${item.title||''} ${item.body||''}`.toLowerCase().includes(searchTerm));
+ const favPhotos=photos.filter(item=>favorites.includes(String(item._id)));
+ const favAnimations=animations.filter(item=>favorites.includes(String(item._id)));
+ const favLetters=letters.filter(item=>favorites.includes(String(item._id)));
+ document.getElementById('photoCount').textContent=`${photos.length} ${photos.length===1?'memory':'memories'}`;
+ document.getElementById('animationCount').textContent=`${animations.length} ${animations.length===1?'surprise':'surprises'}`;
+ document.getElementById('letterCount').textContent=`${letters.length} ${letters.length===1?'letter':'letters'} for you`;
+ if(activeFilter==='image'||activeFilter==='all')fillGrid(photoGrid,photos,'No photos yet. A little memory will appear here. ♡');else if(activeFilter==='favorite')fillGrid(photoGrid,favPhotos,'No saved photo memories yet. Tap the heart on a card to save it. ♡');else fillGrid(photoGrid,[],'');
+ if(activeFilter==='animation'||activeFilter==='all')fillGrid(animationGrid,animations,'No animations yet. Your little surprises will appear here. ✧');else if(activeFilter==='favorite')fillGrid(animationGrid,favAnimations,'No saved animations yet. ♡');else fillGrid(animationGrid,[],'');
+ if(activeFilter==='letter'||activeFilter==='all')fillLetters(letters);else if(activeFilter==='favorite')fillLetters(favLetters);else fillLetters([]);
+ document.querySelectorAll('[data-filter]').forEach(button=>button.classList.toggle('active',button.dataset.filter===activeFilter));
+}
+async function load(){
+ const photoCount=document.getElementById('photoCount');
+ try{
+  const [galleryResponse,letterResponse]=await Promise.all([fetch('/api/gallery',{headers:{Accept:'application/json'}}),fetch('/api/letters',{headers:{Accept:'application/json'}})]);
+  if(!galleryResponse.ok)throw new Error(`Gallery request failed (${galleryResponse.status})`);
+  if(!letterResponse.ok)throw new Error(`Letters request failed (${letterResponse.status})`);
+  const galleryData=await galleryResponse.json(),letterData=await letterResponse.json();
+  if(!Array.isArray(galleryData)||!Array.isArray(letterData))throw new Error('The server returned an unexpected response.');
+  allGalleryItems=galleryData.filter(item=>item&&item._id&&['image','animation'].includes(item.type)&&item.url);
+  allLetters=letterData.filter(item=>item&&item._id);
+  applyFilters();
+ }catch(error){
+  console.error('Gallery load failed:',error);
+  showEmpty(photoGrid,'The gallery could not connect to the server. Check your MongoDB connection and refresh.');
+  showEmpty(animationGrid,'Animations could not be loaded. Please refresh after the server is online.');
+  showEmpty(lettersGrid,'Letters could not be loaded. Please refresh after the server is online.');
+  photoCount.textContent='Connection issue';
+  document.getElementById('animationCount').textContent='';
+  document.getElementById('letterCount').textContent='';
+ }
+}
+document.querySelectorAll('[data-filter]').forEach(button=>button.addEventListener('click',()=>{activeFilter=button.dataset.filter;applyFilters()}));
+document.getElementById('gallerySearch').addEventListener('input',event=>{searchTerm=event.target.value.trim().toLowerCase();applyFilters()});
+document.getElementById('surpriseMe').addEventListener('click',()=>{const pool=[...allGalleryItems,...allLetters];if(!pool.length)return alert('Your surprises are still on their way. ♡');const chosen=pool[Math.floor(Math.random()*pool.length)];if(chosen.type==='image'||chosen.type==='animation')openItem(chosen);else openLetter(chosen)});
+document.getElementById('themeToggle').addEventListener('click',()=>{const light=document.body.classList.toggle('soft-theme');document.getElementById('themeToggle').setAttribute('aria-pressed',String(light));try{localStorage.setItem('foryou-theme',light?'soft':'dark')}catch{}});
+try{if(localStorage.getItem('foryou-theme')==='soft')document.body.classList.add('soft-theme')}catch{}
+document.getElementById('letterClose').addEventListener('click',closeLetter);
+letterModal.addEventListener('click',event=>{if(event.target===letterModal)closeLetter()});
+document.getElementById('close').addEventListener('click',closeViewer);
+modal.addEventListener('click',event=>{if(event.target===modal)closeViewer()});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){closeViewer();closeLetter()}});
+const toTop=document.getElementById('toTop');toTop.addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));
+document.getElementById('backToTop').addEventListener('click',()=>window.scrollTo({top:0,behavior:'smooth'}));
+window.addEventListener('scroll',()=>toTop.classList.toggle('visible',window.scrollY>500),{passive:true});
+load();
 </script></body></html>
