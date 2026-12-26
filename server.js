@@ -313,12 +313,12 @@ Our Christmas memory | A little moment I want you to remember.`);
         album = { messages: [], timer: null, chatId: message.chat.id, userId: message.from.id };
         photoAlbums.set(key, album);
       }
-      if (!album.messages.some(item => item.message_id === message.message_id)) album.messages.push(message);
+      album.messages.push(message);
       if (album.timer) clearTimeout(album.timer);
       album.timer = setTimeout(async () => {
         photoAlbums.delete(key);
         await savePhotoAlbum(album.chatId, album.userId, album.messages);
-      }, 6000);
+      }, 1400);
       return;
     }
     try {
@@ -327,7 +327,7 @@ Our Christmas memory | A little moment I want you to remember.`);
       const details = parseCaption(message.caption, 'A little memory');
       const id = await addEntry(buffer, `photo-${Date.now()}.jpg`, 'image/jpeg', 'image', details.title, details.description, message.from.id);
       pending.delete(userId);
-      send(message.chat.id, `PHOTO SAVED ♡\n\n${details.title}\n${details.description || 'No description added.'}\n\nGallery ID: ${id}\nYour photo is now in the photo gallery.`);
+      send(message.chat.id, `${mode === 'bulk_image' ? 'PHOTO' : 'PHOTO'} SAVED ♡\n\n${details.title}\n${details.description || 'No description added.'}\n\nGallery ID: ${id}\nYour photo is now in the photo gallery.`);
     } catch (error) {
       send(message.chat.id, error.message || 'Photo upload failed. Please try again.');
     }
