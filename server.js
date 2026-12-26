@@ -12,6 +12,7 @@ let db;
 let bucket;
 let bot;
 const pending = new Map();
+const letterDrafts = new Map();
 
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -71,7 +72,25 @@ function startBot() {
 
   bot.onText(/^\/help(?:@\w+)?$/, message => {
     if (!adminOnly(message)) return;
-    send(message.chat.id, '♡ GALLERY STUDIO COMMANDS\n\n/newphoto — start a photo upload\n/newanimation — start an HTML animation upload\n/list — show saved items and their IDs\n/delete ID — delete an item\n/cancel — cancel the current upload\n\nYou can also send a photo directly with a caption, or send an .html document with a caption.\n\nCaption format:\nTitle | Description\n\nExample:\nOur Christmas memory | A little moment I want you to remember.');
+    send(message.chat.id, `♡ GALLERY STUDIO COMMANDS
+
+/newphoto — upload a photo
+/newanimation — upload an HTML animation
+/list — browse gallery items and tap Delete
+/newletter — write a letter
+/saveletter — publish your letter
+/letters — browse letters and tap Delete
+/cancel — cancel the current upload
+
+To delete, just open /list or /letters and tap the Delete button. The bot will ask you to confirm before removing anything.
+
+You can also send a photo directly with a caption, or an .html document with a caption.
+
+Caption format:
+Title | Description
+
+Example:
+Our Christmas memory | A little moment I want you to remember.`);
   });
 
   bot.onText(/^\/newphoto(?:@\w+)?$/, message => {
@@ -92,29 +111,136 @@ function startBot() {
     send(message.chat.id, 'Upload cancelled. Nothing was added.');
   });
 
+  bot.onText(/^\/newletter(?:@\w+)?$/, message => {
+    if (!adminOnly(message)) return;
+    pending.set(String(message.from.id), 'letter_title');
+    send(message.chat.id, '♡ LET’S WRITE A LETTER\n\nFirst, send the letter title.\nExample: A little note for your day\n\nYou will send the letter text in the next message. Use /cancel anytime.');
+  });
+
+  bot.onText(/^\/saveletter(?:@\w+)?$/, async message => {
+    if (!adminOnly(message)) return;
+    const user = String(message.from.id);
+    const draft = letterDrafts.get(user);
+    if (!draft || pending.get(user) !== 'letter_body') return send(message.chat.id, 'There is no letter draft to save. Start with /newletter.');
+    if (draft.body.trim().length < 2) return send(message.chat.id, 'Your letter is still empty. Send some words before saving.');
+    try {
+      const result = await db.collection('letters').insertOne({ title: draft.title, body: draft.body, signature: 'with love, always ♡', dateLabel: new Date().toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' }), createdAt: new Date(), createdBy: user });
+      pending.delete(user); letterDrafts.delete(user);
+      send(message.chat.id, `YOUR LETTER IS SAVED ♡\n\n${draft.title}\n\nIt is now on the Letters for You section of your website.\nLetter ID: ${result.insertedId}\n\nWrite another anytime with /newletter.`);
+    } catch { send(message.chat.id, 'I could not save your letter. Please try /saveletter again.'); }
+  });
+
+  bot.onText(/^\/letters(?:@\w+)?$/, async message => {
+    if (!adminOnly(message)) return;
+    try {
+      const letters = await db.collection('letters').find({}, { projection: { title: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(30).toArray();
+      if (!letters.length) return send(message.chat.id, 'No letters yet. Start one with /newletter ♡');
+      for (const letter of letters) {
+        await send(message.chat.id, `♡ ${letter.title}\n${letter.createdAt ? new Date(letter.createdAt).toLocaleDateString('en', { timeZone: 'Asia/Manila' }) : ''}`, {
+          reply_markup: { inline_keyboard: [[{ text: '🗑 Delete this letter', callback_data: `dl:${letter._id}` }]] }
+        });
+      }
+    } catch { send(message.chat.id, 'I could not load your letters. Please try again.'); }
+  });
+
+  bot.onText(/^\/deleteletter(?:@\w+)?\s+([a-f\d]{24})$/i, async (message, match) => {
+    if (!adminOnly(message)) return;
+    try {
+      const result = await db.collection('letters').deleteOne({ _id: new ObjectId(match[1]) });
+      send(message.chat.id, result.deletedCount ? 'Letter deleted. ♡' : 'Letter not found. Use /letters to see your saved letters.');
+    } catch { send(message.chat.id, 'Could not delete that letter.'); }
+  });
+
+  bot.on('callback_query', async query => {
+    const data = String(query.data || '');
+    if (!isAdmin(query.from.id)) {
+      await bot.answerCallbackQuery(query.id, { text: 'Admin only.' });
+      return;
+    }
+    if (data.startsWith('x:')) {
+      await bot.answerCallbackQuery(query.id, { text: 'Kept safe. ♡' });
+      return bot.editMessageText('Kept safe. Nothing was deleted. ♡', { chat_id: query.message.chat.id, message_id: query.message.message_id });
+    }
+    const match = data.match(/^(dg|dl|cg|cl):([a-f\d]{24})$/i);
+    if (!match) return bot.answerCallbackQuery(query.id);
+    const [, action, id] = match;
+    const collection = action.toLowerCase().endsWith('l') ? 'letters' : 'gallery';
+    const isLetter = collection === 'letters';
+    try {
+      if (action === 'dg' || action === 'dl') {
+        const item = await db.collection(collection).findOne({ _id: new ObjectId(id) });
+        if (!item) {
+          await bot.answerCallbackQuery(query.id, { text: 'Already deleted or not found.' });
+          return bot.editMessageText('This item is no longer available.', { chat_id: query.message.chat.id, message_id: query.message.message_id });
+        }
+        await bot.answerCallbackQuery(query.id);
+        return bot.editMessageText(`Delete this ${isLetter ? 'letter' : item.type === 'image' ? 'photo' : 'animation'}?\n\n${item.title}\n\nThis cannot be undone.`, {
+          chat_id: query.message.chat.id,
+          message_id: query.message.message_id,
+          reply_markup: { inline_keyboard: [[{ text: 'Yes, delete it', callback_data: `${isLetter ? 'cl' : 'cg'}:${id}` }, { text: 'Keep it', callback_data: `x:${id}` }]] }
+        });
+      }
+      if (action === 'cg' || action === 'cl') {
+        const item = await db.collection(collection).findOne({ _id: new ObjectId(id) });
+        if (!item) {
+          await bot.answerCallbackQuery(query.id, { text: 'Already deleted.' });
+          return bot.editMessageText('This item was already deleted.', { chat_id: query.message.chat.id, message_id: query.message.message_id });
+        }
+        await db.collection(collection).deleteOne({ _id: item._id });
+        if (!isLetter && item.fileId) await bucket.delete(item.fileId).catch(() => {});
+        await bot.answerCallbackQuery(query.id, { text: 'Deleted successfully.' });
+        return bot.editMessageText(`Deleted: ${item.title} ♡`, { chat_id: query.message.chat.id, message_id: query.message.message_id });
+      }
+    } catch {
+      await bot.answerCallbackQuery(query.id, { text: 'Could not complete that action. Try again.' });
+    }
+  });
+
+  bot.on('text', async message => {
+    if (!isAdmin(message.from.id) || !message.text || message.text.startsWith('/')) return;
+    const user = String(message.from.id);
+    const mode = pending.get(user);
+    if (mode === 'letter_title') {
+      const title = cleanText(message.text, 100);
+      if (!title) return send(message.chat.id, 'Please send a title with at least one character.');
+      letterDrafts.set(user, { title, body: '' });
+      pending.set(user, 'letter_body');
+      return send(message.chat.id, 'Beautiful. ♡ Send your letter text now. You can send it across multiple messages. When you are finished, send /saveletter.');
+    }
+    if (mode === 'letter_body') {
+      const draft = letterDrafts.get(user);
+      if (!draft) { pending.delete(user); return send(message.chat.id, 'Your draft expired. Start again with /newletter.'); }
+      const part = String(message.text).trim();
+      if (!part) return send(message.chat.id, 'That message was empty. Send the next part of your letter.');
+      if (draft.body.length + part.length + 1 > 12000) return send(message.chat.id, 'This letter has reached the 12,000 character limit. Send /saveletter to publish it.');
+      draft.body += `${draft.body ? '\n\n' : ''}${part}`;
+      return send(message.chat.id, `Added to your letter. ♡\nCurrent length: ${draft.body.length} characters.\nSend another part or /saveletter when finished.`);
+    }
+  });
+
   bot.onText(/^\/list(?:@\w+)?$/, async message => {
     if (!adminOnly(message)) return;
     try {
-      const items = await db.collection('gallery').find({}, { projection: { title: 1, type: 1, description: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(40).toArray();
+      const items = await db.collection('gallery').find({}, { projection: { title: 1, type: 1, description: 1, createdAt: 1 } }).sort({ createdAt: -1 }).limit(30).toArray();
       if (!items.length) return send(message.chat.id, 'Your gallery is still waiting for its first memory. ♡');
-      const lines = items.map((item, index) => `${index + 1}. ${item.type === 'image' ? '📷 Photo' : '✨ Animation'}\n${item.title}\nID: ${item._id}`);
-      for (let i = 0; i < lines.length; i += 8) send(message.chat.id, lines.slice(i, i + 8).join('\n\n'));
-    } catch {
-      send(message.chat.id, 'I could not load the gallery list. Please try again.');
-    }
+      for (const item of items) {
+        const label = item.type === 'image' ? '📷 Photo' : '✨ Animation';
+        await send(message.chat.id, `${label}\n${item.title}\n${item.description || 'No description.'}`, {
+          reply_markup: { inline_keyboard: [[{ text: '🗑 Delete this item', callback_data: `dg:${item._id}` }]] }
+        });
+      }
+    } catch { send(message.chat.id, 'I could not load the gallery list. Please try again.'); }
   });
 
   bot.onText(/^\/delete(?:@\w+)?\s+([a-f\d]{24})$/i, async (message, match) => {
     if (!adminOnly(message)) return;
     try {
       const item = await db.collection('gallery').findOne({ _id: new ObjectId(match[1]) });
-      if (!item) return send(message.chat.id, 'I could not find that item. Check the ID with /list.');
+      if (!item) return send(message.chat.id, 'Item not found. Use /list to see your saved items.');
       await db.collection('gallery').deleteOne({ _id: item._id });
       await bucket.delete(item.fileId).catch(() => {});
-      send(message.chat.id, `Removed “${item.title}” from the gallery.`);
-    } catch {
-      send(message.chat.id, 'Delete failed. Check the ID and try again.');
-    }
+      send(message.chat.id, `Deleted “${item.title}”.`);
+    } catch { send(message.chat.id, 'Delete failed. Please try again.'); }
   });
 
   bot.on('photo', async message => {
@@ -154,6 +280,11 @@ function startBot() {
   bot.on('polling_error', error => console.error('Telegram polling:', error.message));
 }
 
+app.get('/api/letters', async (req, res) => {
+  try { const letters = await db.collection('letters').find({}, { projection: { body: 1, title: 1, signature: 1, dateLabel: 1, createdAt: 1 } }).sort({ createdAt: -1 }).toArray(); res.json(letters.map(letter => ({ ...letter, _id: String(letter._id) }))); }
+  catch { res.status(500).json({ error: 'Could not load letters.' }); }
+});
+
 app.get('/api/gallery', async (req, res) => {
   try {
     const filter = ['image', 'animation'].includes(req.query.type) ? { type: req.query.type } : {};
@@ -188,6 +319,7 @@ async function main() {
   db = client.db(config.databaseName);
   bucket = new GridFSBucket(db, { bucketName: 'galleryFiles' });
   await db.collection('gallery').createIndex({ createdAt: -1 });
+  await db.collection('letters').createIndex({ createdAt: -1 });
   const oldWisteria = await db.collection('gallery').findOne({ filename: 'wisteria.html' });
   const wisteriaPath = path.join(__dirname, 'public', 'gallery', 'wisteria.html');
   if (!oldWisteria && fs.existsSync(wisteriaPath)) {
